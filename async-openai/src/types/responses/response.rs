@@ -3140,7 +3140,11 @@ pub struct Response {
     /// - When not set, the default behavior is 'auto'.
     ///
     /// When the `service_tier` parameter is set, the response body will include the `service_tier` value based on the processing mode actually used to serve the request. This response value may be different from the value set in the parameter.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "known_service_tier",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub service_tier: Option<ServiceTierResponses>,
 
     /// The status of the response generation.
@@ -4136,6 +4140,20 @@ pub enum ServiceTierResponses {
     Priority,
     Fast,
     Ultrafast,
+}
+
+/// Providers behind a proxy report tiers OpenAI does not define; those read as `None`.
+fn known_service_tier<'de, D>(deserializer: D) -> Result<Option<ServiceTierResponses>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::IntoDeserializer;
+    let Some(raw) = Option::<String>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    let tier: Result<_, serde::de::value::Error> =
+        ServiceTierResponses::deserialize(raw.into_deserializer());
+    Ok(tier.ok())
 }
 
 /// The execution context that produced this tool call.
